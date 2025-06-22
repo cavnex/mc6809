@@ -1,4 +1,39 @@
-# Cycle Accurate MC6809 Core
+# Cycle Accurate MC6809 Core (synchronous with interrupt handling fix from reset exit)
+
+## About synchronous with interrupt handling fix 
+ I've added a synchronous version `mc6809is.v` from a MiSTer FPGA developer Sorgelig but fixing the following (extracted from
+ source code comments):
+ I've introduced a fix for the handling of interrupts just after exit from reset
+ in the synchronous version of the 6809 core. The original code had a flaw where it would latch
+ interrupts immediately after the reset, even if they were active at that time. This could lead to
+ the core attempting to service an interrupt before executing valid code, potentially causing errors.
+ The fix ensures that interrupts are not latched immediately after reset, preventing the core from
+ servicing junk interrupts. The core now waits until the first falling edge of E after reset before
+ evaluating the IRQ/FIRQ/NMI lines, ensuring that any active interrupts at that time are not latched.
+
+ If interrupts are detected too early:
+ If your core detects a valid FIRQ or IRQ during the first SYNC cycle after RESET (before the reset vector 
+ is executed and the flags are set), it may attempt to service an interrupt before executing valid code.
+
+ This can cause the CPU to attempt to vector to an invalid or uninitialized address, causing errors such as:
+ - Accessing nonexistent addresses.
+-  Executing junk code
+
+ There is no logic to invalidate latched values ​​based on the RESET state, such as:
+
+ ```
+     if (!nRESET) begin
+         IRQLatched <= 1'b1;
+         FIRQLatched <= 1'b1;
+         NMILatched <= 1'b1;
+     end
+ ```
+
+ This is what should be in place to avoid handling junk interrupts after reset.
+
+ Since there is no explicit reset, and since latched values ​​are fed directly from the IRQ/FIRQ/NMI lines (via sampling), 
+ if any of them are active immediately after the reset, they may remain active by the time the first SYNC is reached, 
+ even if the CCR masks are set correctly.
 
 ## Details
 
